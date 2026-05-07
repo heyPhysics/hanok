@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>한옥 만들기 시뮬레이션</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=Gaegu:wght@400;700&display=swap');
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Noto Sans KR',sans-serif;background:#1a1a2e;overflow:hidden;height:100vh;user-select:none}
+#app{display:flex;height:100vh}
+#scene-wrap{flex:1;position:relative;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+#panel{width:310px;background:rgba(255,255,255,.97);display:flex;flex-direction:column;box-shadow:-4px 0 20px rgba(0,0,0,.15);z-index:10}
+#panel-header{background:linear-gradient(135deg,#5C3A1E,#8B5E3C);padding:14px 18px;color:#fff}
+#panel-header h1{font-family:'Gaegu',cursive;font-size:22px;font-weight:700}
+#panel-header p{font-size:11px;opacity:.8;margin-top:2px}
+#steps-area{flex:1;overflow-y:auto;padding:10px 14px}
+.step-card{background:#f5f2ee;border-radius:10px;padding:12px 14px;margin-bottom:8px;border:2px solid transparent;cursor:pointer;transition:all .3s;position:relative}
+.step-card.active{border-color:#E76F51;background:#fff;box-shadow:0 2px 12px rgba(231,111,81,.15)}
+.step-card.done{opacity:.55;background:#eee}
+.step-card.done::after{content:'✓';position:absolute;right:12px;top:10px;font-size:16px;color:#2D6A4F;font-weight:900}
+.step-num{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:#E76F51;color:#fff;font-size:11px;font-weight:700;margin-right:6px;vertical-align:middle}
+.step-card.done .step-num{background:#2D6A4F}
+.step-title{font-weight:700;font-size:13px;color:#333;vertical-align:middle}
+.step-desc{font-size:11px;color:#666;margin-top:5px;line-height:1.5}
+.step-btn{display:block;width:100%;margin-top:8px;padding:9px;border:none;border-radius:8px;font-family:'Noto Sans KR';font-size:12px;font-weight:700;cursor:pointer;transition:all .2s}
+.step-btn.build{background:#E76F51;color:#fff}
+.step-btn.build:hover{background:#d35d43;transform:scale(1.02)}
+#sun-control{padding:14px 16px;border-top:1px solid #e0e0e0;background:#fafafa}
+#sun-control h3{font-size:12px;color:#333;margin-bottom:8px}
+.season-btns{display:flex;gap:4px;margin-bottom:8px}
+.season-btn{flex:1;padding:7px 4px;border:2px solid #ddd;border-radius:8px;background:#fff;font-family:'Noto Sans KR';font-size:11px;font-weight:500;cursor:pointer;transition:all .2s;text-align:center}
+.season-btn.on-s{border-color:#E76F51;background:#FFF3EE;color:#E76F51}
+.season-btn.on-e{border-color:#2D6A4F;background:#E8F5E9;color:#2D6A4F}
+.season-btn.on-w{border-color:#457B9D;background:#EEF3F8;color:#457B9D}
+#sun-slider{width:100%;-webkit-appearance:none;height:6px;border-radius:3px;background:linear-gradient(90deg,#457B9D,#52B788,#E76F51);outline:none;margin:6px 0}
+#sun-slider::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#FFD700;border:2px solid #fff;box-shadow:0 0 10px rgba(255,215,0,.6);cursor:pointer}
+#sun-info{text-align:center;font-size:12px;color:#555;font-weight:500;margin-top:4px}
+#shadow-info{margin-top:8px;padding:8px 10px;border-radius:8px;background:#f0f0f0;font-size:11px;color:#444;line-height:1.6;display:none}
+#reset-btn{margin:8px 14px 14px;padding:10px;border:none;border-radius:8px;background:#eee;color:#555;font-family:'Noto Sans KR';font-size:12px;font-weight:700;cursor:pointer}
+#reset-btn:hover{background:#ddd}
+#info-overlay{position:absolute;top:14px;left:14px;background:rgba(0,0,0,.75);color:#fff;padding:10px 14px;border-radius:10px;font-size:11px;line-height:1.6;max-width:260px;pointer-events:none;opacity:0;transition:opacity .4s;backdrop-filter:blur(6px)}
+#info-overlay.show{opacity:1}
+#info-overlay .info-title{font-weight:700;font-size:13px;margin-bottom:3px;color:#D4A373}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="scene-wrap"><canvas id="scene"></canvas><div id="info-overlay"><div class="info-title"></div><div class="info-body"></div></div></div>
+  <div id="panel">
+    <div id="panel-header"><h1>🏠 한옥 만들기</h1><p>부재를 하나씩 쌓아 한옥을 완성하세요</p></div>
+    <div id="steps-area"></div>
+    <div id="sun-control">
+      <h3>☀️ 태양 고도 시뮬레이션 (서울 37.5°N)</h3>
+      <div class="season-btns">
+        <button class="season-btn" onclick="setSeason(76,'s',this)">하지 76°</button>
+        <button class="season-btn" onclick="setSeason(52.5,'e',this)">춘추분 52.5°</button>
+        <button class="season-btn" onclick="setSeason(29,'w',this)">동지 29°</button>
+      </div>
+      <input type="range" id="sun-slider" min="10" max="85" value="52.5" step="0.5" oninput="onSlider(this.value)">
+      <div id="sun-info">태양 고도: 52.5° (춘추분)</div>
+      <div id="shadow-info"></div>
+    </div>
+    <button id="reset-btn" onclick="resetAll()">🔄 처음부터 다시하기</button>
+  </div>
+</div>
+<script>
+const C=document.getElementById('scene'),X=C.getContext('2d');
+let step=0,sunA=52.5,anim={},busy=false;
+const STEPS=[
+  {id:'foundation',title:'기초 (주초석)',desc:'돌로 만든 주초석을 놓아 기둥을 보호합니다.',sci:'주초석은 나무 기둥이 땅의 습기에 닿지 않게 보호합니다.'},
+  {id:'pillars',title:'기둥 세우기',desc:'주초석 위에 나무 기둥을 세워 한옥의 뼈대를 만듭니다.',sci:'기둥은 지붕의 하중을 땅으로 전달합니다.'},
+  {id:'beams',title:'보와 도리',desc:'기둥 위에 보(가로)와 도리(세로)를 얹어 연결합니다.',sci:'보와 도리는 기둥을 연결하여 구조를 안정시킵니다.'},
+  {id:'gongpo',title:'공포 쌓기',desc:'주두·소로·첨차를 쌓아 처마를 멀리 뻗게 합니다.',sci:'공포는 지붕 하중을 기둥 밖으로 분산시켜 처마를 길게 뻗게 합니다.'},
+  {id:'rafters',title:'서까래',desc:'공포 위에 서까래를 걸어 지붕 뼈대를 만듭니다.',sci:'서까래는 지붕의 골격으로, 처마의 길이를 결정합니다.'},
+  {id:'roof',title:'기와 지붕',desc:'서까래 위에 기와를 얹어 지붕을 완성합니다.',sci:'기와는 무겁지만 풍화에 강하고 빗물 배수에 유리합니다.'},
+  {id:'walls',title:'벽체와 문',desc:'기둥 사이에 벽과 문을 달아 마무리합니다.',sci:'한옥 벽은 흙과 짚으로 만들어 단열과 통기를 겸합니다.'},
+];
+function resize(){const w=C.parentElement;C.width=w.clientWidth*devicePixelRatio;C.height=w.clientHeight*devicePixelRatio;X.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);draw()}
+window.addEventListener('resize',resize);
+function renderSteps(){const a=document.getElementById('steps-area');a.innerHTML='';STEPS.forEach((s,i)=>{const d=document.createElement('div');d.className='step-card'+(i<step?' done':'')+(i===step?' active':'');let h=`<span class="step-num">${i+1}</span><span class="step-title">${s.title}</span><div class="step-desc">${s.desc}</div>`;if(i===step)h+=`<button class="step-btn build" onclick="event.stopPropagation();buildNext()">🔨 설치하기</button>`;d.innerHTML=h;d.onclick=()=>showInfo(s);a.appendChild(d)});if(step>=STEPS.length){const d=document.createElement('div');d.style.cssText='text-align:center;padding:16px';d.innerHTML=`<div style="font-family:Gaegu;font-size:22px;color:#2D6A4F;margin-bottom:4px">🎉 한옥 완성!</div><div style="font-size:12px;color:#666">태양 고도를 바꿔서 처마의<br>그림자 효과를 확인해보세요</div>`;a.appendChild(d)}}
+function showInfo(s){const o=document.getElementById('info-overlay');o.querySelector('.info-title').textContent=s.title;o.querySelector('.info-body').textContent=s.sci;o.classList.add('show');clearTimeout(o._t);o._t=setTimeout(()=>o.classList.remove('show'),3500)}
+function buildNext(){if(step>=STEPS.length||busy)return;busy=true;const id=STEPS[step].id;anim[id]=0;showInfo(STEPS[step]);const s=performance.now(),dur=800;function tick(n){const t=Math.min((n-s)/dur,1);anim[id]=easeOut(t);draw();if(t<1)requestAnimationFrame(tick);else{anim[id]=1;step++;busy=false;renderSteps();draw();updShadow()}}requestAnimationFrame(tick)}
+function resetAll(){step=0;anim={};busy=false;renderSteps();draw();document.getElementById('shadow-info').style.display='none'}
+function easeOut(t){const c=2.7;return 1+c*Math.pow(t-1,3)+(c-1)*Math.pow(t-1,2)}
+function setSeason(a,s,btn){sunA=a;document.getElementById('sun-slider').value=a;document.querySelectorAll('.season-btn').forEach(b=>b.className='season-btn');btn.classList.add('on-'+s);updInfo();draw();updShadow()}
+function onSlider(v){sunA=parseFloat(v);document.querySelectorAll('.season-btn').forEach(b=>b.className='season-btn');if(Math.abs(sunA-76)<2)document.querySelectorAll('.season-btn')[0].classList.add('on-s');else if(Math.abs(sunA-52.5)<2)document.querySelectorAll('.season-btn')[1].classList.add('on-e');else if(Math.abs(sunA-29)<2)document.querySelectorAll('.season-btn')[2].classList.add('on-w');updInfo();draw();updShadow()}
+function updInfo(){let l=sunA>=70?'하지 (여름)':sunA>=45?'춘추분':sunA>=25?'동지 (겨울)':'낮은 고도';document.getElementById('sun-info').textContent=`태양 고도: ${sunA.toFixed(1)}° (${l})`}
+function updShadow(){const info=document.getElementById('shadow-info');if(step<5){info.style.display='none';return}info.style.display='block';const r=sunA*Math.PI/180,tanA=Math.tan(r),reach=(2.4/tanA),inside=Math.max(0,reach-1.2).toFixed(1);let fx=sunA>=65?'☀️ 처마가 강한 햇빛을 차단!':sunA>=40?'🌤️ 적절한 빛이 실내로 진입':' ❄️ 낮은 햇빛이 깊숙이 → 난방 효과!';info.innerHTML=`<b>처마 효과 (돌출 1.2m, 높이 2.4m)</b><br>tan(${sunA.toFixed(1)}°) = ${tanA.toFixed(2)} → 빛 도달: <b>${inside}m</b> 실내 진입<br>${fx}`}
+function gp(id){if(anim[id]!==undefined)return Math.max(0,Math.min(1,anim[id]));return step>STEPS.findIndex(s=>s.id===id)?1:0}
+
+function draw(){
+  const W=C.width/devicePixelRatio,H=C.height/devicePixelRatio,gy=H*.78,cx=W*.48;
+  // Sky
+  const sg=X.createLinearGradient(0,0,0,gy);
+  const warm=(sunA-10)/75;
+  sg.addColorStop(0,warm>.7?'#4A90D9':warm>.4?'#6AACDE':'#7A9AB8');
+  sg.addColorStop(1,warm>.7?'#B8D8F8':warm>.4?'#D0E8F8':'#C8D8E8');
+  X.fillStyle=sg;X.fillRect(0,0,W,gy);
+  // Ground
+  const gg=X.createLinearGradient(0,gy,0,H);gg.addColorStop(0,'#7A9A5A');gg.addColorStop(1,'#5A7A3A');
+  X.fillStyle=gg;X.fillRect(0,gy,W,H-gy);
+  X.strokeStyle='#6A8A4A';X.lineWidth=1;X.beginPath();X.moveTo(0,gy);X.lineTo(W,gy);X.stroke();
+
+  const hw=Math.min(W*.55,420),ph=hw*.42,bx=cx-hw/2,by=gy;
+  // Sun
+  drawSun(W,H,gy,cx);
+  // Shadow
+  if(gp('roof')>0||gp('rafters')>0)drawShadow(cx,bx,by,hw,ph);
+  // Sun rays
+  if(gp('rafters')>.5)drawRays(cx,bx,by,hw,ph,W);
+  // Build
+  drawFnd(bx,by,hw);drawPil(bx,by,hw,ph);drawBm(bx,by,hw,ph);
+  drawGp(bx,by,hw,ph);drawRft(bx,by,hw,ph);drawRf(bx,by,hw,ph);drawWl(bx,by,hw,ph);
+  drawLbl(bx,by,hw,ph);
+}
+
+function drawSun(W,H,gy,cx){
+  const r=sunA*Math.PI/180,d=Math.min(W,H)*.42,sx=cx-d*Math.cos(r),sy=gy-d*Math.sin(r);
+  const g=X.createRadialGradient(sx,sy,0,sx,sy,60);g.addColorStop(0,'rgba(255,215,0,.4)');g.addColorStop(.5,'rgba(255,180,0,.1)');g.addColorStop(1,'rgba(255,180,0,0)');
+  X.fillStyle=g;X.beginPath();X.arc(sx,sy,60,0,Math.PI*2);X.fill();
+  X.fillStyle='#FFD700';X.beginPath();X.arc(sx,sy,18,0,Math.PI*2);X.fill();
+  X.fillStyle='#FFF8DC';X.beginPath();X.arc(sx,sy,12,0,Math.PI*2);X.fill();
+  X.fillStyle='rgba(0,0,0,.5)';X.font='11px Noto Sans KR';X.fillText(sunA.toFixed(1)+'°',sx+22,sy-5);
+  // Angle arc from horizon
+  X.save();X.strokeStyle='rgba(255,255,255,.3)';X.lineWidth=1;X.setLineDash([4,4]);
+  X.beginPath();X.moveTo(cx,gy);X.lineTo(sx,sy);X.stroke();
+  // Horizontal ref
+  X.beginPath();X.moveTo(cx,gy);X.lineTo(cx-80,gy);X.stroke();
+  // Arc
+  X.setLineDash([]);X.beginPath();X.arc(cx,gy,40,-Math.PI,-(Math.PI-r),false);X.stroke();
+  X.restore();
+}
+
+function drawShadow(cx,bx,by,hw,ph){
+  const p=Math.max(gp('rafters'),gp('roof'));if(p<=0)return;
+  const r=sunA*Math.PI/180,oh=hw*.15,eY=by-hw*.045-ph-hw*.047;
+  const sLen=Math.abs(by-eY)/Math.tan(r);
+  X.save();X.globalAlpha=.2*p;X.fillStyle='#2a2a2a';
+  X.beginPath();X.moveTo(bx-oh,by);X.lineTo(bx-oh+sLen*1.1,by);X.lineTo(bx+hw+oh+sLen*.3,by);X.lineTo(bx+hw+oh,by);X.closePath();X.fill();
+  if(sunA<40){X.globalAlpha=.13*p;X.beginPath();X.moveTo(bx+hw+oh,by);X.lineTo(bx+hw+oh+sLen*1.4,by);X.lineTo(bx+hw+oh+sLen*1.4,by+5);X.lineTo(bx+hw+oh,by+5);X.closePath();X.fill()}
+  X.restore();
+}
+
+function drawRays(cx,bx,by,hw,ph,W){
+  const p=gp('rafters');if(p<.5)return;
+  const r=sunA*Math.PI/180,oh=hw*.15,gpH=hw*.047,stH=hw*.045;
+  const eY=by-stH-ph-gpH+oh*.06,etX=bx-oh;
+  const rl=150,fx=etX-rl*Math.cos(r),fy=eY-rl*Math.sin(r);
+  const sc=sunA>55?'#E76F51':sunA>38?'#D4A373':'#457B9D';
+  X.save();X.globalAlpha=.5*Math.min(1,p*2);X.setLineDash([6,4]);X.lineWidth=2;X.strokeStyle=sc;
+  X.beginPath();X.moveTo(fx,fy);X.lineTo(etX,eY);X.stroke();
+  // Arrowhead
+  X.setLineDash([]);X.fillStyle=sc;const aa=Math.atan2(eY-fy,etX-fx);
+  X.beginPath();X.moveTo(etX,eY);X.lineTo(etX-10*Math.cos(aa-.3),eY-10*Math.sin(aa-.3));X.lineTo(etX-10*Math.cos(aa+.3),eY-10*Math.sin(aa+.3));X.closePath();X.fill();
+  // Past eave
+  const dtf=by-eY,fr=dtf/Math.tan(r),fhx=etX+fr;
+  X.setLineDash([3,5]);X.lineWidth=1.5;
+  if(fhx<bx+hw*.6){
+    X.strokeStyle=sc;X.globalAlpha=.3;X.beginPath();X.moveTo(etX,eY);X.lineTo(Math.min(fhx,bx+hw*.8),by);X.stroke();
+    // Light zone
+    X.setLineDash([]);X.globalAlpha=.18;X.fillStyle='#FFD700';
+    const ls=Math.max(etX,bx),le=Math.min(fhx,bx+hw*.8);X.fillRect(ls,by-3,le-ls,6);
+    // Label
+    X.globalAlpha=.85;X.fillStyle=sc;X.font='bold 10px Noto Sans KR';X.textAlign='center';
+    const dm=((fhx-bx)/hw*4).toFixed(1);X.fillText(`빛 ${dm}m 진입`,(ls+le)/2,by+16);X.textAlign='left';
+  } else {
+    X.strokeStyle=sc;X.globalAlpha=.15;X.beginPath();X.moveTo(etX,eY);X.lineTo(etX+30,eY+30/Math.tan(r));X.stroke();
+    X.setLineDash([]);X.globalAlpha=.85;X.fillStyle='#2D6A4F';X.font='bold 10px Noto Sans KR';X.fillText('차단!',etX+5,eY+20);
+  }
+  X.restore();
+}
+
+function drawFnd(bx,by,w){const p=gp('foundation');if(p<=0)return;X.save();X.globalAlpha=p;const sw=w*.08,sh=w*.045;[.12,.35,.65,.88].forEach(pos=>{const x=bx+w*pos-sw/2,y=by-sh*p;X.fillStyle='#A0A090';rr(X,x,y,sw,sh,3);X.fill();X.fillStyle='rgba(255,255,255,.2)';X.fillRect(x+2,y+1,sw-4,sh*.4);X.strokeStyle='rgba(0,0,0,.15)';X.lineWidth=.5;X.beginPath();X.moveTo(x+3,y+sh*.6);X.lineTo(x+sw-3,y+sh*.6);X.stroke()});X.restore()}
+
+function drawPil(bx,by,w,ph){const p=gp('pillars');if(p<=0)return;X.save();const pw=w*.035,sh=w*.045,dh=ph*p;[.12,.35,.65,.88].forEach(pos=>{const x=bx+w*pos-pw/2,y=by-sh;const g=X.createLinearGradient(x,0,x+pw,0);g.addColorStop(0,'#6B4226');g.addColorStop(.3,'#8B5E3C');g.addColorStop(.7,'#7A4F30');g.addColorStop(1,'#5C3A1E');X.fillStyle=g;X.fillRect(x,y-dh,pw,dh);X.strokeStyle='rgba(0,0,0,.08)';X.lineWidth=.5;for(let gy=y-dh+8;gy<y;gy+=12){X.beginPath();X.moveTo(x+1,gy);X.lineTo(x+pw-1,gy+3);X.stroke()}});X.restore()}
+
+function drawBm(bx,by,w,ph){const p=gp('beams');if(p<=0)return;X.save();X.globalAlpha=p;const sh=w*.045,bh=w*.028,bY=by-sh-ph;const g=X.createLinearGradient(0,bY,0,bY+bh);g.addColorStop(0,'#9A6B3C');g.addColorStop(1,'#7A4F30');X.fillStyle=g;X.fillRect(bx+w*.08,bY,w*.84,bh);X.fillStyle='rgba(255,255,255,.15)';X.fillRect(bx+w*.08,bY,w*.84,bh*.3);const dr=w*.018;X.fillStyle='#8B5E3C';[.12,.88].forEach(pos=>{X.beginPath();X.arc(bx+w*pos,bY+bh/2,dr,0,Math.PI*2);X.fill();X.strokeStyle='#6B4226';X.lineWidth=1;X.stroke()});X.restore()}
+
+function drawGp(bx,by,w,ph){const p=gp('gongpo');if(p<=0)return;X.save();X.globalAlpha=p;const sh=w*.045,bh=w*.028,bY=by-sh-ph;[.12,.35,.65,.88].forEach(pos=>{const cx=bx+w*pos,tY=bY;const jw=w*.07,jh=w*.02;X.fillStyle='#7A4F30';X.fillRect(cx-jw/2,tY-jh*p,jw,jh);X.fillStyle='rgba(255,255,255,.1)';X.fillRect(cx-jw/2,tY-jh*p,jw,jh*.3);const sw2=w*.09,sh2=w*.015;X.fillStyle='#8B5E3C';X.fillRect(cx-sw2/2,tY-(jh+sh2)*p,sw2,sh2);const aw=w*.12,ah=w*.012;X.fillStyle='#9A6B3C';X.fillRect(cx-aw/2,tY-(jh+sh2+ah)*p,aw,ah);X.fillStyle='rgba(255,255,255,.12)';X.fillRect(cx-aw/2,tY-(jh+sh2+ah)*p,aw,ah*.4)});X.restore()}
+
+function drawRft(bx,by,w,ph){const p=gp('rafters');if(p<=0)return;X.save();X.globalAlpha=p;const gpH=w*.047,sh=w*.045,bY=by-sh-ph-gpH,pY=bY-w*.18,cx2=bx+w/2,oh=w*.15;X.strokeStyle='#7A4F30';X.lineWidth=2;for(let i=0;i<=12;i++){const t=i/12;let ex=(bx-oh)+(cx2-bx+oh)*t,ey=bY+(cx2-ex)*.06;X.beginPath();X.moveTo(cx2,pY);X.lineTo(ex,ey);X.stroke();let ex2=cx2+(bx+w+oh-cx2)*t,ey2=bY+(ex2-cx2)*.06;X.beginPath();X.moveTo(cx2,pY);X.lineTo(ex2,ey2);X.stroke()}X.restore()}
+
+function drawRf(bx,by,w,ph){const p=gp('roof');if(p<=0)return;X.save();X.globalAlpha=p;const gpH=w*.047,sh=w*.045,bY=by-sh-ph-gpH,pY=bY-w*.18,cx2=bx+w/2,oh=w*.15;const le=bx-oh,re=bx+w+oh,eY=bY+oh*.06;const rg=X.createLinearGradient(0,pY,0,eY);rg.addColorStop(0,'#4A4A4A');rg.addColorStop(.5,'#555');rg.addColorStop(1,'#666');X.fillStyle=rg;X.beginPath();X.moveTo(cx2,pY-5);X.quadraticCurveTo(bx,bY-w*.02,le,eY);X.lineTo(le,eY+w*.02);X.lineTo(re,eY+w*.02);X.lineTo(re,eY);X.quadraticCurveTo(bx+w,bY-w*.02,cx2,pY-5);X.closePath();X.fill();
+X.strokeStyle='rgba(0,0,0,.15)';X.lineWidth=.5;for(let r2=0;r2<6;r2++){const t=(r2+1)/7,y1=pY+(eY-pY)*t,lx=cx2-(cx2-le)*t,rx=cx2+(re-cx2)*t;X.beginPath();X.moveTo(lx,y1);X.lineTo(rx,y1);X.stroke()}
+X.fillStyle='#3A3A3A';X.fillRect(cx2-w*.15,pY-8,w*.3,7);X.fillStyle='rgba(255,255,255,.1)';X.fillRect(cx2-w*.15,pY-8,w*.3,3);X.strokeStyle='#888';X.lineWidth=2;X.beginPath();X.moveTo(le,eY+w*.02);X.lineTo(re,eY+w*.02);X.stroke();X.restore()}
+
+function drawWl(bx,by,w,ph){const p=gp('walls');if(p<=0)return;X.save();X.globalAlpha=p;const sh=w*.045,wY=by-sh,wH=ph*.75,pw=w*.035;const secs=[{x1:.12,x2:.35,d:false},{x1:.35,x2:.65,d:true},{x1:.65,x2:.88,d:false}];secs.forEach(s=>{const sx=bx+w*s.x1+pw/2,ex=bx+w*s.x2-pw/2,sw=ex-sx;if(s.d){const dw=sw*.4,dh=wH*.85,dx=sx+(sw-dw)/2,dy=wY-dh;X.fillStyle='#7A4F30';X.fillRect(dx,dy,dw,dh);X.strokeStyle='#9A6B3C';X.lineWidth=1.5;for(let i=1;i<4;i++){const gx=dx+(dw/4)*i;X.beginPath();X.moveTo(gx,dy);X.lineTo(gx,wY);X.stroke();const gy2=dy+(dh/4)*i;X.beginPath();X.moveTo(dx,gy2);X.lineTo(dx+dw,gy2);X.stroke()}X.fillStyle='rgba(245,235,220,.4)';X.fillRect(dx+2,dy+2,dw-4,dh-4);X.fillStyle='#E8DDD0';X.fillRect(sx,wY-wH*.6,dx-sx,wH*.6);X.fillRect(dx+dw,wY-wH*.6,ex-dx-dw,wH*.6)}else{X.fillStyle='#E8DDD0';X.fillRect(sx,wY-wH*.6,sw,wH*.6);X.strokeStyle='rgba(0,0,0,.05)';X.lineWidth=.5;for(let ly=wY-wH*.55;ly<wY;ly+=8){X.beginPath();X.moveTo(sx+3,ly);X.lineTo(ex-3,ly+2);X.stroke()}}});X.fillStyle='#B07D4F';X.fillRect(bx+w*.1,by-sh-3,w*.8,3);X.restore()}
+
+function drawLbl(bx,by,w,ph){X.save();X.font='bold 10px Noto Sans KR';X.textAlign='center';const sh=w*.045,gpH=w*.047;if(gp('foundation')>.8){X.fillStyle='rgba(0,0,0,.5)';X.fillText('주초석',bx+w*.5,by+14)}if(gp('pillars')>.8){X.fillStyle='rgba(92,58,30,.7)';X.fillText('기둥',bx+w*.03,by-sh-ph*.5)}if(gp('beams')>.8){X.fillStyle='rgba(92,58,30,.7)';X.fillText('보',bx+w*.5,by-sh-ph-5)}if(gp('gongpo')>.8){X.fillStyle='rgba(154,107,60,.8)';X.fillText('공포',bx+w*.97,by-sh-ph-gpH*.5)}if(gp('roof')>.8){X.fillStyle='rgba(60,60,60,.7)';X.fillText('기와 지붕',bx+w*.5,by-sh-ph-gpH-w*.18-15);X.font='9px Noto Sans KR';X.fillStyle='rgba(60,60,60,.6)';X.fillText('← 처마 →',bx-w*.08,by-sh-ph-gpH+20)}X.textAlign='left';X.restore()}
+
+function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.lineTo(x+w-r,y);c.quadraticCurveTo(x+w,y,x+w,y+r);c.lineTo(x+w,y+h-r);c.quadraticCurveTo(x+w,y+h,x+w-r,y+h);c.lineTo(x+r,y+h);c.quadraticCurveTo(x,y+h,x,y+h-r);c.lineTo(x,y+r);c.quadraticCurveTo(x,y,x+r,y);c.closePath()}
+
+renderSteps();resize();updInfo();
+</script>
+</body>
+</html>
